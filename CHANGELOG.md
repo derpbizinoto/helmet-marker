@@ -1,6 +1,6 @@
 # Novidades
 
-## Próxima versão (ainda sem número)
+## 1.1.0
 
 - A lista de marcadores aparece logo ao abrir o painel: Filtros, Seleção e Seleções salvas viraram botões acima dela, que abrem e fecham (o painel lembra). Com o grupo fechado, o botão Filtros mostra quantos estão ligados. No painel bem estreito, a coluna Tipo some para o comentário caber.
 - Corrigido: excluir valia para a seleção do momento do "Confirmar", não para a da pergunta. Agora, se a seleção muda, a exclusão é cancelada.
