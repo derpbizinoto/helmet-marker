@@ -118,6 +118,8 @@ h1 {
     padding-top: 14px;
     border-top: 1px solid #765496;
 }
+.group { margin-bottom: var(--space-3); }
+.group > .group-label { margin-top: 0; }
 .card-body > .group-label:first-child, .card > .group-label:first-child { margin-top: 0; padding-top: 0; border-top-width: 0; }
 .hint { font-size: 11px; line-height: 1.45; color: var(--text-secondary); opacity: 0.85; margin-top: 6px; }
 
@@ -332,4 +334,8 @@ h1 {
     .c.dur { display: none; }
     .c.type { width: 64px; min-width: 64px; }
     .edit-label { width: 70px; min-width: 70px; }
+}
+/* bem estreito: some também a coluna Tipo, para sobrar espaço ao comentário */
+@media (max-width: 440px) {
+    .c.type { display: none; }
 }

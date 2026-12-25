@@ -32,54 +32,72 @@
                 <div role="button" id="btnRefresh" class="btn btn-secondary btn-sm">Atualizar</div>
             </div>
 
-            <div class="group-label">Filtros</div>
             <div class="row-tools">
-                <input id="filterText" class="input full" type="text" placeholder="Buscar" />
-            </div>
-            <div class="row-tools">
-                <select id="filterType" class="input mid">
-                    <option value="any">Todos os tipos</option>
-                    <option value="Comment">Comentário</option>
-                    <option value="Chapter">Capítulo</option>
-                    <option value="Segmentation">Segmentação</option>
-                    <option value="WebLink">Link da Web</option>
-                </select>
-                <select id="filterDuration" class="input mid">
-                    <option value="all">Qualquer duração</option>
-                    <option value="point">Pontuais</option>
-                    <option value="ranged">Com duração</option>
-                </select>
-                <div role="button" id="chipInOut" class="chip" title="Mostra só os marcadores entre o In e o Out da sequência">Entre In e Out</div>
-                <div role="button" id="btnClearFilters" class="btn btn-ghost btn-sm">Limpar</div>
-            </div>
-            <div class="row-tools">
-                <div class="chips" id="colorChips"></div>
+                <div role="button" id="tabFilters" class="chip">Filtros</div>
+                <div role="button" id="tabSelection" class="chip">Seleção</div>
+                <div role="button" id="tabSaved" class="chip">Seleções salvas</div>
             </div>
 
-            <div class="group-label">Seleção</div>
-            <div class="row-tools">
-                <div role="button" id="btnSelAll" class="btn btn-secondary btn-sm w">Tudo</div>
-                <div role="button" id="btnSelNone" class="btn btn-secondary btn-sm w">Nenhum</div>
-                <div role="button" id="btnSelInvert" class="btn btn-secondary btn-sm w">Inverter</div>
-            </div>
-            <div class="row-tools">
-                <div role="button" id="btnSelBefore" class="btn btn-secondary btn-sm w">Antes</div>
-                <div role="button" id="btnSelAfter" class="btn btn-secondary btn-sm w">Depois</div>
-                <select id="relRef" class="input">
-                    <option value="marker">do marcador clicado</option>
-                    <option value="playhead">do playhead</option>
-                </select>
+            <div class="group" id="grpFilters">
+                <div class="group-label">Filtros</div>
+                <div class="row-tools">
+                    <input id="filterText" class="input full" type="text" placeholder="Buscar" />
+                </div>
+                <div class="row-tools">
+                    <select id="filterType" class="input mid">
+                        <option value="any">Todos os tipos</option>
+                        <option value="Comment">Comentário</option>
+                        <option value="Chapter">Capítulo</option>
+                        <option value="Segmentation">Segmentação</option>
+                        <option value="WebLink">Link da Web</option>
+                    </select>
+                    <select id="filterDuration" class="input mid">
+                        <option value="all">Qualquer duração</option>
+                        <option value="point">Pontuais</option>
+                        <option value="ranged">Com duração</option>
+                    </select>
+                    <div role="button" id="chipInOut" class="chip" title="Mostra só os marcadores entre o In e o Out da sequência">Entre In e Out</div>
+                    <div role="button" id="btnClearFilters" class="btn btn-ghost btn-sm">Limpar</div>
+                </div>
+                <div class="row-tools">
+                    <div class="chips" id="colorChips"></div>
+                </div>
             </div>
 
-            <div class="group-label">Seleções salvas</div>
-            <div class="row-tools">
-                <select id="savedSel" class="input wide"></select>
-                <div role="button" id="btnSavedLoad" class="btn btn-secondary btn-sm">Selecionar</div>
-                <div role="button" id="btnSavedDelete" class="btn btn-ghost btn-sm">Apagar</div>
+            <div class="group" id="grpSelection">
+                <div class="group-label">Seleção</div>
+                <div class="row-tools">
+                    <div role="button" id="btnSelAll" class="btn btn-secondary btn-sm w">Tudo</div>
+                    <div role="button" id="btnSelNone" class="btn btn-secondary btn-sm w">Nenhum</div>
+                    <div role="button" id="btnSelInvert" class="btn btn-secondary btn-sm w">Inverter</div>
+                </div>
+                <div class="row-tools">
+                    <div role="button" id="btnSelBefore" class="btn btn-secondary btn-sm w">Antes</div>
+                    <div role="button" id="btnSelAfter" class="btn btn-secondary btn-sm w">Depois</div>
+                    <select id="relRef" class="input">
+                        <option value="marker">do marcador clicado</option>
+                        <option value="playhead">do playhead</option>
+                    </select>
+                </div>
             </div>
-            <div class="row-tools">
-                <input id="savedName" class="input wide" type="text" placeholder="Nome" />
-                <div role="button" id="btnSavedSave" class="btn btn-secondary btn-sm">Salvar</div>
+
+            <div class="group" id="grpSaved">
+                <div class="group-label">Seleções salvas</div>
+                <div class="row-tools">
+                    <select id="savedSel" class="input wide"></select>
+                    <div role="button" id="btnSavedLoad" class="btn btn-secondary btn-sm">Selecionar</div>
+                    <div role="button" id="btnSavedDelete" class="btn btn-ghost btn-sm">Apagar</div>
+                </div>
+                <div class="row-tools">
+                    <input id="savedName" class="input wide" type="text" placeholder="Nome" />
+                    <div role="button" id="btnSavedSave" class="btn btn-secondary btn-sm">Salvar</div>
+                </div>
+
+                <div class="confirm" id="savedConfirm">
+                    <span id="savedConfirmText"></span>
+                    <div role="button" id="savedConfirmYes" class="btn btn-danger btn-sm">Confirmar</div>
+                    <div role="button" id="savedConfirmNo" class="btn btn-secondary btn-sm">Cancelar</div>
+                </div>
             </div>
 
             <div class="list-sep"></div>
@@ -141,9 +159,9 @@
                 <span class="preview" id="pvDelete"></span>
             </div>
             <div class="confirm" id="confirmBar">
-                <span id="confirmText"></span>
-                <div role="button" id="btnConfirmYes" class="btn btn-danger btn-sm">Confirmar</div>
-                <div role="button" id="btnConfirmNo" class="btn btn-secondary btn-sm">Cancelar</div>
+                <span id="confirmBarText"></span>
+                <div role="button" id="confirmBarYes" class="btn btn-danger btn-sm">Confirmar</div>
+                <div role="button" id="confirmBarNo" class="btn btn-secondary btn-sm">Cancelar</div>
             </div>
         </section>
 
@@ -234,6 +252,11 @@
                 <span class="edit-label"></span>
                 <div role="button" id="btnTplCreate" class="btn btn-secondary btn-sm">Criar no playhead</div>
                 <div role="button" id="btnTplDelete" class="btn btn-ghost btn-sm">Apagar</div>
+            </div>
+            <div class="confirm" id="tplConfirm">
+                <span id="tplConfirmText"></span>
+                <div role="button" id="tplConfirmYes" class="btn btn-danger btn-sm">Confirmar</div>
+                <div role="button" id="tplConfirmNo" class="btn btn-secondary btn-sm">Cancelar</div>
             </div>
 
             <div class="group-label">Editar modelo</div>

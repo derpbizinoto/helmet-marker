@@ -666,6 +666,60 @@ test("marcador em cada corte: pula o fim e os que já têm marcador", () => {
     assert.strictEqual(p.skipped, 1);
     assert.throws(() => PL.planCutMarkers([], []), /clipes/);
 });
+test("cortes: a numeração continua do maior número já usado com o prefixo", () => {
+    const have = [rec("a", 0, { name: "Corte 01" }), rec("b", 10, { name: "Corte 07" }), rec("c", 5, { name: "Corte final" }), rec("d", 6, { name: "Cena 99" })];
+    const p = PL.planCutMarkers([0, 10, 20, 30, 40], have, { prefix: "Corte " });
+    assert.deepStrictEqual(p.items, [{ frame: 20, name: "Corte 08" }, { frame: 30, name: "Corte 09" }]);
+});
+test("importar lista: três casas depois do ponto são milissegundos", () => {
+    const info = T.rateInfo(30);
+    const r = IM.parse("00:00:10.020 A\n00:00:20.500 B", { info, startFrame: 108000 });
+    assert.deepStrictEqual(r.items.map((i) => i.frame), [301, 615]);
+    assert.deepStrictEqual(r.warnings, []);
+});
+test("importar lista: duas casas são frames, ou centésimos se algum valor não couber na taxa", () => {
+    const info = T.rateInfo(30);
+    assert.deepStrictEqual(IM.parse("00:00:10.12 A\n00:00:20.29 B", { info, startFrame: 0 }).items.map((i) => i.frame), [312, 629]);
+    assert.deepStrictEqual(IM.parse("00:00:10.10 A\n00:00:20.50 B", { info, startFrame: 0 }).items.map((i) => i.frame), [303, 615]);
+});
+test("importar JSON e CSV de outra taxa: converte o tempo e a duração, com aviso", () => {
+    const from = T.rateInfo(NTSC["23.976"]), to = T.rateInfo(30);
+    const recs = [rec("a", 0, { name: "A" }), rec("b", 24000, { name: "B", durationFrames: 240 })];   // 1001 s; 10,01 s
+    const o = { info: from, dropFrame: false, startFrame: 0, sep: ";", meta: { fps: from.label } };
+    [X.json(recs, o), X.csv(recs, o)].forEach((text) => {
+        const r = IM.parse(text, { info: to, startFrame: 0, colors: COLORS });
+        assert.deepStrictEqual(r.items.map((i) => [i.frame, i.durationFrames]), [[0, 0], [30030, 300]], r.format);
+        assert.strictEqual(r.warnings.length, 1);
+        assert.strictEqual(loadI18n("en").trMsg(r.warnings[0]), "The file is 23,976 fps and the sequence is 30 fps: the times were converted.");
+        const same = IM.parse(text, { info: from, startFrame: 0, colors: COLORS });
+        assert.deepStrictEqual([same.items[1].frame, same.warnings.length], [24000, 0]);
+    });
+});
+test("importar CSV: Frame e Segundos que não combinam com taxa nenhuma ficam como estão", () => {
+    const r = IM.parse("frame;segundos;nome\n100;3,7;A\n900;5;B", { info: T.rateInfo(25), startFrame: 0, format: "csv" });
+    assert.deepStrictEqual([r.items.map((i) => i.frame), r.warnings], [[100, 900], []]);
+});
+test("lista de revisão e comentário de várias linhas voltam ao importar", () => {
+    const info = T.rateInfo(25);
+    const recs = [rec("a", 50, { name: "A", comments: "um\ndois" }), rec("b", 75, { name: "B" })];
+    const o = { info, dropFrame: false, startFrame: 0, sep: ";" };
+    const rev = IM.parse(X.reviewList(recs, o), { info, startFrame: 0 });
+    assert.deepStrictEqual([rev.items.map((i) => [i.frame, i.name]), rev.warnings], [[[50, "um dois"], [75, "B"]], []]);
+    [X.json(recs, o), X.csv(recs, o)].forEach((text) => {
+        assert.strictEqual(IM.parse(text, { info, startFrame: 0 }).items[0].comments, "um\ndois");
+    });
+});
+test("edição na lista: quebras de linha viram ↵ e voltam ao salvar", () => {
+    ["um\ndois", "um\r\ndois\r\n\r\ntrês", "uma linha"].forEach((s) => {
+        assert.ok(!/[\r\n]/.test(PL.toOneLine(s)));
+        assert.strictEqual(PL.fromOneLine(PL.toOneLine(s), s), s);
+    });
+    assert.strictEqual(PL.fromOneLine("um ↵ dois!", "um\ndois"), "um\ndois!");
+});
+test("quantos filtros estão ligados", () => {
+    assert.strictEqual(S.activeCount(S.emptyFilters()), 0);
+    assert.strictEqual(S.activeCount({ text: "a", colors: [1, 2], type: "", duration: "all", inOut: { inFrame: 0, outFrame: 1 } }), 3);
+});
 
 // ---------------------------------------------------------------------------
 // Fase 3 parte B: outra sequência, clipe <-> sequência

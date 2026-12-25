@@ -117,6 +117,7 @@
         if (!info) throw new Error("Sem informações da taxa de quadros.");
         var m = TC_RE.exec(String(text || "").trim());
         if (!m) return null;
+        if (m[5] === "." && m[6].length === 3) return null;   // "00:00:10.020" são milissegundos, não frames
         var hh = +m[2], mm = +m[3], ss = +m[4], ff = +m[6];
         var nominal = info.nominal;
         if (mm > 59 || ss > 59 || ff >= nominal) return null;

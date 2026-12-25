@@ -31,7 +31,8 @@
         busy: false,          // operação do painel em andamento
         reading: null,        // Promise da leitura em andamento
         rereadReason: null,   // pedido de leitura que chegou durante outra
-        confirm: null,        // ação esperando "Confirmar"
+        rereadMessage: null,  // mensagem de sucesso que esse pedido mostra no fim
+        confirm: null,        // pergunta aberta: { bar, run, keys (só ao excluir marcadores) }
         lastSig: "",
         lastReadMs: 0,
         pollMs: POLL_MIN,
@@ -56,6 +57,7 @@
         impSkip: true,        // pular os que já existem (mesmo frame e nome)
         sequences: null,      // outras sequências do projeto (null = ainda não lidas)
         sequencesFor: "",     // id da sequência ativa quando a lista foi lida
+        tplFilled: false,     // os campos do modelo já foram preenchidos ao abrir
         legend: {}            // { índice da cor: significado }
     };
 
@@ -117,18 +119,21 @@
     function read(reason, silent, doneMessage) {
         if (state.reading) {
             if (!state.rereadReason) state.rereadReason = reason;
+            if (doneMessage) state.rereadMessage = doneMessage;
             return state.reading;
         }
         state.reading = doRead(reason, silent, doneMessage).then(function () {
             state.reading = null;
             if (state.rereadReason) {
-                var again = state.rereadReason;
+                var again = state.rereadReason, message = state.rereadMessage;
                 state.rereadReason = null;
-                return read(again, true);
+                state.rereadMessage = null;
+                return read(again, true, message);
             }
         }, function (e) {
             state.reading = null;
             state.rereadReason = null;
+            state.rereadMessage = null;
             throw e;
         });
         return state.reading;
@@ -154,12 +159,14 @@
         var records = await P.readMarkers(ctx);
         state.lastReadMs = Date.now() - t0;
         state.pollMs = Math.max(POLL_MIN, Math.min(POLL_MAX, state.lastReadMs * 5));
-        var sig = [ctx.sequenceId, ctx.info.label, ctx.dropFrame, ctx.startFrame, M.signature(records)].join("|");
+        var inOut = state.inOutOn ? await P.getInOut(ctx) : null;
+        var sig = [ctx.sequenceId, ctx.info.label, ctx.dropFrame, ctx.startFrame,
+            inOut ? inOut.inFrame + "-" + inOut.outFrame : "", M.signature(records)].join("|");
         var changed = sig !== state.lastSig;
         state.ctx = ctx;
         state.records = records;   // marcadores "vivos" mais recentes, mesmo sem mudança
         state.lastRead = { time: now(), reason: reason };
-        if (state.inOutOn) state.filters.inOut = await P.getInOut(ctx);
+        if (state.inOutOn && inOut) state.filters.inOut = inOut;
         if (changed || !silent) {
             state.lastSig = sig;
             recompute();
@@ -232,8 +239,10 @@
         return TYPE_LABELS[k] ? tr(TYPE_LABELS[k]) : String(type || "");
     }
     function colorLabel(index) {
-        return tr(M.colorFor(state.ctx ? state.ctx.colors : [], index).label);
+        return trMsg(M.colorFor(state.ctx ? state.ctx.colors : [], index).label);   // trMsg: "Cor 5" tem parte variável
     }
+    // Taxas saem do core com vírgula ("23,976 fps"); em inglês, com ponto.
+    function localFps(text) { return HMI18n.lang() === "en" ? text.replace(/(\d),(\d+)(?= fps)/g, "$1.$2") : text; }
     function tcOf(frame) {
         var c = state.ctx;
         return T.framesToTimecode(frame, c.info, c.dropFrame, c.startFrame);
@@ -242,7 +251,7 @@
     function seqLine() {
         var c = state.ctx;
         if (!c || !c.sequence) return tr("Nenhuma sequência ativa");
-        var parts = [c.sequenceName, tr("{0} fps", c.info.label)];
+        var parts = [c.sequenceName, localFps(tr("{0} fps", c.info.label))];
         if (c.info.dropCapable) {
             var mode = c.dropFrame ? "DF" : "NDF";
             parts.push(c.dropSource === "guess" ? tr("{0} (suposto)", mode) : mode);
@@ -295,7 +304,7 @@
             var sw = document.createElement("span");
             sw.className = "c swatch";
             sw.style.backgroundColor = color.hex;
-            sw.setAttribute("title", tr(color.label));
+            sw.setAttribute("title", trMsg(color.label));
             row.appendChild(sw);
 
             var tc = tcOf(r.startFrame);
@@ -313,6 +322,11 @@
         renderSelectionInfo();
         if (fieldText("impText")) scheduleImportPreview();
         renderLegendRows();
+        // ao abrir, a lista de modelos já mostra um escolhido: os campos acompanham (as cores já existem aqui)
+        if (!state.tplFilled && hasSeq()) {
+            state.tplFilled = true;
+            if (!fieldText("tplName") && !fieldText("tplMarkerName") && !fieldText("tplComment")) fillTemplateFields();
+        }
         // trocou de sequência: a lista de destinos (que exclui a ativa) precisa ser relida
         if (state.sequencesFor && hasSeq() && state.sequencesFor !== state.ctx.sequenceId) {
             state.sequences = null;
@@ -330,6 +344,11 @@
             var k = row.getAttribute && row.getAttribute("data-key");
             if (k) setClass(row, rowClass(k));
         });
+        // a pergunta de excluir vale para a seleção de quando foi feita
+        if (state.confirm && state.confirm.keys && state.confirm.keys !== selectionKeys()) {
+            closeConfirm(false);
+            setStatus(tr("A seleção mudou: exclusão cancelada."), "warn");
+        }
         var n = S.count(state.selected);
         var parts = [tr("{0} marcadores", state.records.length)];
         if (S.isFiltering(state.filters)) parts.push(tr("{0} na lista", state.visible.length));
@@ -422,6 +441,7 @@
     function renderSavedList(force) {
         var seqId = hasSeq() ? state.ctx.sequenceId : "";
         if (!force && seqId === state.savedSeqId) return;
+        if (state.confirm && state.confirm.bar === "savedConfirm") closeConfirm(false);
         state.savedSeqId = seqId;
         state.savedSels = seqId ? loadStore(SEL_KEY + seqId) : [];
         fillSelect($("savedSel"), state.savedSels, "s:", tr("Nenhuma seleção salva"));
@@ -460,7 +480,9 @@
         var change = N("Vai alterar {0} marcador(es).");
         setText($("pvColor"), sel.length ? previewText(function () { return PL.planColor(sel, selValue("editColor")).length; }, change) : none);
         setText($("pvName"), sel.length ? previewText(function () { return PL.planName(sel, fieldText("editName")).length; }, change) : none);
-        setText($("pvComment"), sel.length ? previewText(function () { return PL.planComments(sel, fieldText("editComment"), selValue("editCommentMode")).length; }, change) : none);
+        var erases = !fieldText("editComment") && selValue("editCommentMode") === "replace";
+        setText($("pvComment"), sel.length ? previewText(function () { return PL.planComments(sel, fieldText("editComment"), selValue("editCommentMode")).length; },
+            erases ? N("⚠ Vai apagar o comentário de {0} marcador(es).") : change) : none);
         setText($("pvType"), sel.length ? previewText(function () { return PL.planType(sel, selValue("editType")).length; }, change) : none);
         setText($("pvDelete"), sel.length ? tr("Vai excluir {0} marcador(es).", sel.length) : none);
 
@@ -589,10 +611,12 @@
         setClass($("chipMatchCase"), "chip field-b" + (state.matchCase ? " on" : ""));
         setClass($("chipInOut"), "chip" + (state.inOutOn ? " on" : "") + (hasSeq() ? "" : " is-disabled"));
         setClass($("chipAfterPlayhead"), "chip" + (state.afterPlayheadOn ? " on" : ""));
+        paintGroups();
     }
 
     // ---------- operações ----------
     // Relê antes (marcadores "vivos" e atualizados), monta o plano, aplica numa transação e relê.
+    // Devolve true se alterou alguma coisa.
     async function runEdit(buildPlan, undoLabel, doneKey) {
         if (state.busy) return;
         state.busy = true;
@@ -615,6 +639,7 @@
             updateButtons();
         }
         await read(N("depois de uma operação do painel"), true, message).catch(showError);
+        return true;
     }
 
     function needSelection() {
@@ -672,22 +697,34 @@
         onShift(v);
     }
 
-    // Excluir pede confirmação no próprio painel.
+    // Excluir marcadores, modelos e seleções salvas pede confirmação no próprio painel. Só uma
+    // pergunta aberta por vez. bar: id da faixa (o texto fica em bar + "Text").
+    function askConfirm(bar, text, run, keys) {
+        closeConfirm(false);
+        state.confirm = { bar: bar, run: run, keys: keys || null };
+        setText($(bar + "Text"), text);
+        show($(bar), true);
+    }
+    function closeConfirm(run) {
+        var c = state.confirm;
+        if (!c) return;
+        state.confirm = null;
+        show($(c.bar), false);
+        if (run) c.run();
+    }
+    function selectionKeys() { return selected().map(function (r) { return r.key; }).join("\n"); }
+
     function onDelete() {
         var n = selected().length;
         if (!n) { showError(new Error("Selecione marcadores na lista.")); return; }
-        state.confirm = function () {
-            runEdit(function () { return PL.planRemove(needSelection()); },
-                tr("Helmet Marker: excluir marcadores"), N("Marcadores excluídos: {0}. Um Ctrl+Z desfaz."));
-        };
-        $("confirmText").textContent = tr("Excluir {0} marcador(es)? Dá para desfazer com Ctrl+Z.", n);
-        show($("confirmBar"), true);
-    }
-    function closeConfirm(run) {
-        var fn = state.confirm;
-        state.confirm = null;
-        show($("confirmBar"), false);
-        if (run && fn) fn();
+        var keys = selectionKeys();
+        askConfirm("confirmBar", tr("Excluir {0} marcador(es)? Dá para desfazer com Ctrl+Z.", n), function () {
+            runEdit(function () {
+                // a releitura antes da operação pode ter mudado a seleção (outra sequência, filtro)
+                if (selectionKeys() !== keys) throw new Error("A seleção mudou: exclusão cancelada.");
+                return PL.planRemove(needSelection());
+            }, tr("Helmet Marker: excluir marcadores"), N("Marcadores excluídos: {0}. Um Ctrl+Z desfaz."));
+        }, keys);
     }
 
     // ---------- fase 2: localizar, numerar, modelos ----------
@@ -756,16 +793,20 @@
         }
     }
 
-    function onTplPick() {
+    function fillTemplateFields() {
         var tpl = currentTemplate();
-        if (tpl) {
-            setField("tplName", tpl.name);
-            setField("tplMarkerName", tpl.markerName);
-            $("tplColor").value = typeof tpl.color === "number" ? String(tpl.color) : "keep";
-            $("tplType").value = tpl.type || "keep";
-            setField("tplComment", tpl.comments);
-            $("tplCommentMode").value = tpl.commentMode || "replace";
-        }
+        if (!tpl) return;
+        setField("tplName", tpl.name);
+        setField("tplMarkerName", tpl.markerName);
+        $("tplColor").value = typeof tpl.color === "number" ? String(tpl.color) : "keep";
+        $("tplType").value = tpl.type || "keep";
+        setField("tplComment", tpl.comments);
+        $("tplCommentMode").value = tpl.commentMode || "replace";
+    }
+
+    function onTplPick() {
+        if (state.confirm && state.confirm.bar === "tplConfirm") closeConfirm(false);
+        fillTemplateFields();
         renderPreviews();
         updateButtons();
     }
@@ -794,12 +835,18 @@
     }
 
     function onTplDelete() {
+        var tpl = currentTemplate();
+        if (!tpl) return;
+        askConfirm("tplConfirm", tr("Apagar o modelo “{0}”? Não dá para desfazer.", tpl.name), function () { deleteTemplate(tpl); });
+    }
+
+    function deleteTemplate(tpl) {
         try {
-            var tpl = needTemplate();
             var list = LIB.remove(state.templates, tpl.name);
             saveStore(TPL_KEY, list);
             state.templates = list;
             renderTemplateList();
+            fillTemplateFields();
             renderPreviews();
             updateButtons();
             setStatus(tr("Modelo apagado: {0}", tpl.name), "ok");
@@ -840,9 +887,13 @@
     }
 
     function onSavedDelete() {
+        var saved = currentSaved();
+        if (!saved) return;
+        askConfirm("savedConfirm", tr("Apagar a seleção salva “{0}”? Não dá para desfazer.", saved.name), function () { deleteSaved(saved); });
+    }
+
+    function deleteSaved(saved) {
         try {
-            var saved = currentSaved();
-            if (!saved) return;
             var list = LIB.remove(state.savedSels, saved.name);
             saveStore(SEL_KEY + state.savedSeqId, list);
             state.savedSels = list;
@@ -876,8 +927,9 @@
         var input = document.createElement("input");
         input.className = "input cell-input";
         input.setAttribute("type", "text");
-        input.value = original;
+        input.value = PL.toOneLine(original);   // o campo tem uma linha só: quebras viram "↵"
         cellEl.appendChild(input);
+        var shown = String(input.value || "");
 
         var done = false;
         function finish(save) {
@@ -886,7 +938,8 @@
             // (campo apagado chega como null no Premiere: vira texto vazio)
             var value = input.value === null || input.value === undefined ? "" : String(input.value);
             state.editing = null;
-            if (!save || value === original) { render(); return; }
+            if (!save || value === shown) { render(); return; }
+            value = PL.fromOneLine(value, original);
             runEdit(function () {
                 var cur = null;
                 state.records.forEach(function (r) { if (r.key === key) cur = r; });
@@ -895,7 +948,10 @@
                 var item = { record: cur };
                 item[field] = value;
                 return [item];
-            }, tr("Helmet Marker: editar marcador"), N("Marcador alterado. Um Ctrl+Z desfaz."));
+            }, tr("Helmet Marker: editar marcador"), N("Marcador alterado. Um Ctrl+Z desfaz.")).then(function () {
+                // recusado ou sem mudança: a lista não foi redesenhada e o campo ainda está nela
+                if (row.parentNode && input.parentNode) render();
+            });
         }
         input.addEventListener("keydown", function (e) {
             if (e.key === "Enter") { finish(true); }
@@ -1119,7 +1175,7 @@
 
     function importLine(it) {
         var parts = [tcOf(it.frame), it.name || "—"];
-        if (it.comments) parts.push("· " + it.comments);
+        if (it.comments) parts.push("· " + it.comments.replace(/\n+/g, " "));
         if (it.durationFrames) parts.push("[" + T.durationLabel(it.durationFrames, state.ctx.info) + "]");
         if (it.colorIndex !== null) parts.push("(" + colorLabel(it.colorIndex) + ")");
         return parts.join("  ");
@@ -1150,7 +1206,7 @@
         setText($("pvImport"), msg);
         r.warnings.forEach(function (w) {
             var d = document.createElement("div");
-            d.textContent = "⚠ " + trMsg(w);
+            d.textContent = "⚠ " + localFps(trMsg(w));
             warn.appendChild(d);
         });
     }
@@ -1487,6 +1543,34 @@
         card.querySelector(".card-body").style.display = closed ? "none" : "block";
     }
 
+    // ---------- filtros e seleções acima da lista ----------
+    // Fechados por padrão, para a lista aparecer sem rolar; o painel lembra quais ficam abertos.
+    var GROUPS = [
+        { key: "listFilters", tab: "tabFilters", box: "grpFilters", label: N("Filtros") },
+        { key: "listSelection", tab: "tabSelection", box: "grpSelection", label: N("Seleção") },
+        { key: "listSaved", tab: "tabSaved", box: "grpSaved", label: N("Seleções salvas") }
+    ];
+
+    function paintGroups() {
+        GROUPS.forEach(function (g) {
+            var open = !isCollapsed(g.key);
+            // filtro ligado com o grupo fechado: o botão avisa quantos são
+            var n = g.key === "listFilters" ? S.activeCount(state.filters) : 0;
+            setText($(g.tab), (open ? "▾ " : "▸ ") + tr(g.label) + (n ? " (" + n + ")" : ""));
+            setClass($(g.tab), "chip" + (open || n ? " on" : ""));
+            var display = open ? "block" : "none";
+            if ($(g.box).style.display !== display) $(g.box).style.display = display;
+        });
+    }
+
+    function toggleGroup(g) {
+        cardState[g.key] = !isCollapsed(g.key);
+        try { window.localStorage.setItem(CARDS_KEY, JSON.stringify(cardState)); } catch (e) { /* só nesta sessão */ }
+        if (g.key === "listSaved" && state.confirm && state.confirm.bar === "savedConfirm") closeConfirm(false);
+        paintGroups();
+        if (!isCollapsed(g.key)) fixSelects($(g.box));
+    }
+
     // Lista sem escolha (em branco): no Premiere 26.5.2 isso aconteceu com algumas listas do
     // painel. Se o valor não for uma das opções, escolhe a primeira.
     function fixSelects(root) {
@@ -1498,6 +1582,8 @@
         cardState[key] = !isCollapsed(key);
         try { window.localStorage.setItem(CARDS_KEY, JSON.stringify(cardState)); } catch (e) { /* só nesta sessão */ }
         paintCard(key);
+        // fechar o cartão esconderia a pergunta (e a verificação automática espera por ela)
+        if (isCollapsed(key) && state.confirm && state.confirm.bar === { edit: "confirmBar", templates: "tplConfirm" }[key]) closeConfirm(false);
         if (!isCollapsed(key)) fixSelects(document.querySelector('section[data-card="' + key + '"]'));
         if (key === "tools") renderDiagnostics();
         if (key === "import") renderImportPreview();
@@ -1544,19 +1630,28 @@
         fitContent();
         window.addEventListener("resize", fitContent);
         setTimeout(fitContent, 300);
-        show($("confirmBar"), false);
+        ["confirmBar", "tplConfirm", "savedConfirm"].forEach(function (id) {
+            show($(id), false);
+            on(id + "Yes", "click", function () { closeConfirm(true); });
+            on(id + "No", "click", function () { closeConfirm(false); });
+        });
+        GROUPS.forEach(function (g) { on(g.tab, "click", function () { toggleGroup(g); }); });
         $("version").textContent = "v" + HM_VERSION;
 
         var lang = $("langSelect");
         lang.value = HMI18n.lang();
         on("langSelect", "change", function () { HMI18n.setLang(lang.value); });
         HMI18n.onChange(function () {
+            closeConfirm(false);        // a pergunta estava na outra língua
             state.colorsSig = "";
             renderTemplateList();
             renderSavedList(true);
-            if (hasSeq()) render(); else renderDiagnostics();
-            setText($("seqInfo"), seqLine());
+            render();
+            renderSequenceList();
             fixSelects();
+            if (!P.available()) return;
+            if (hasSeq()) setStatus("");
+            else setStatus(tr("Abra uma sequência na timeline e clique em Atualizar."), "warn");
         });
 
         on("btnRefresh", "click", function () { readAndReport(N("botão Atualizar")); });
@@ -1584,8 +1679,6 @@
         on("btnComment", "click", onComment);
         on("btnType", "click", onType);
         on("btnDelete", "click", onDelete);
-        on("btnConfirmYes", "click", function () { closeConfirm(true); });
-        on("btnConfirmNo", "click", function () { closeConfirm(false); });
         ["editColor", "editCommentMode", "editType"].forEach(function (id) { on(id, "change", schedulePreviews); });
         ["editName", "editComment"].forEach(function (id) { on(id, "input", schedulePreviews); });
 
@@ -1643,7 +1736,10 @@
 
         // fase 2: seleções salvas
         renderSavedList(true);
-        on("savedSel", "change", updateButtons);
+        on("savedSel", "change", function () {
+            if (state.confirm && state.confirm.bar === "savedConfirm") closeConfirm(false);
+            updateButtons();
+        });
         on("btnSavedLoad", "click", onSavedLoad);
         on("btnSavedDelete", "click", onSavedDelete);
         on("btnSavedSave", "click", onSavedSave);

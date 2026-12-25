@@ -75,7 +75,7 @@
     // é "auto" ("timeline" para timecode, "start" para relógio).
     function timeToFrame(text, opts, forceDrop) {
         var base = opts.timeBase && opts.timeBase !== "auto" ? opts.timeBase : null;
-        var tc = T.timecodeToFrames(text, opts.info, forceDrop);
+        var tc = opts.dotClock && /\.\d{2}$/.test(String(text).trim()) ? null : T.timecodeToFrames(text, opts.info, forceDrop);
         if (tc !== null) {
             return (base || "timeline") === "timeline" ? tc - (opts.startFrame || 0) : tc;
         }
@@ -85,6 +85,44 @@
             return (base || "start") === "timeline" ? f - (opts.startFrame || 0) : f;
         }
         return null;
+    }
+
+    // "00:00:10.50": o ponto pode separar frames ou centésimos. Se algum valor do texto não cabe
+    // nos frames da taxa (50 em 30 fps), todos são centésimos.
+    function hasDotClock(text, info) {
+        var re = /\d:\d{2}:\d{2}\.(\d{2})(?!\d)/g, m;
+        while ((m = re.exec(String(text || "")))) if (Number(m[1]) >= info.nominal) return true;
+        return false;
+    }
+
+    // ---------- arquivo de outra taxa de quadros ----------
+    // Taxas testadas para descobrir a do CSV (que traz Frame e Segundos, mas não a taxa).
+    var RATES = [24000 / 1001, 24, 25, 30000 / 1001, 30, 48000 / 1001, 48, 50, 60000 / 1001, 60, 120000 / 1001, 120];
+
+    // "23,976" ou 23.976 -> 24000/1001; null se não der para ler.
+    function rateFromLabel(label) {
+        var n = Number(String(label == null ? "" : label).replace(",", "."));
+        if (!isFinite(n) || n <= 0) return null;
+        var nominal = Math.round(n);
+        var ntsc = nominal * 1000 / 1001;
+        return Math.abs(n - ntsc) < 0.006 ? ntsc : n;
+    }
+
+    // pairs: [{ frame, seconds }] do mesmo marcador. Devolve a taxa que explica TODOS (a da
+    // sequência tem preferência) ou null.
+    function rateFromPairs(pairs, info) {
+        if (!pairs.length) return null;
+        var found = [info.fps].concat(RATES).filter(function (fps) {
+            return pairs.every(function (p) { return Math.abs(p.frame / fps - p.seconds) <= 0.002; });
+        });
+        return found.length ? found[0] : null;
+    }
+
+    // Devolve a função que leva frames da taxa do arquivo para a da sequência (e avisa).
+    function frameConverter(res, srcFps, info) {
+        if (!srcFps || Math.abs(srcFps - info.fps) < 0.005) return function (f) { return f; };
+        res.warnings.push("O arquivo é de " + T.formatFps(srcFps) + " fps e a sequência, de " + info.label + " fps: os tempos foram convertidos.");
+        return function (f) { return Math.round(f / srcFps * info.fps); };
     }
 
     function secondsToFrame(sec, opts) {
@@ -113,6 +151,8 @@
     }
 
     function clean(s) { return String(s == null ? "" : s).replace(/[\r\n\t]+/g, " ").trim(); }
+    // Comentário pode ter várias linhas (o CSV e o JSON guardam as quebras).
+    function cleanLines(s) { return String(s == null ? "" : s).replace(/\r\n?/g, "\n").replace(/\t+/g, " ").trim(); }
 
     function push(res, item) {
         if (item.frame === null || item.frame === undefined || !isFinite(item.frame)) { res.noTime++; return; }
@@ -121,7 +161,7 @@
             frame: Math.round(item.frame),
             durationFrames: Math.max(0, Math.round(item.durationFrames || 0)),
             name: clean(item.name),
-            comments: clean(item.comments),
+            comments: cleanLines(item.comments),
             colorIndex: typeof item.colorIndex === "number" && isFinite(item.colorIndex) ? item.colorIndex : null,
             type: item.type || ""
         });
@@ -144,10 +184,14 @@
     // "01:00:05:12 Nome", "1:05 - Nome", "00:01:05.5 | Nome | Comentário", capítulos do YouTube…
     var LIST_TIME = /^\s*(\d{1,2}[:;]\d{2}[:;]\d{2}[:;.]\d{2,3}|\d{1,3}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?)(?=\s|$|[-–—|:\t])/;
 
+    // Número da lista de revisão ("1. 01:00:05:12 — texto"), só quando um tempo vem depois.
+    var LIST_NUMBER = /^\s*\d+[.)]\s+(?=\d{1,3}[:;]\d{2})/;
+
     function parseList(text, opts) {
         var res = new Result("list");
         lines(text).forEach(function (line) {
             if (!line.trim() || /^\s*#/.test(line)) return;
+            line = line.replace(LIST_NUMBER, "");
             var m = LIST_TIME.exec(line);
             if (!m) { res.noTime++; return; }
             var rest = line.slice(m[0].length).replace(/^[\s\-–—|:]+/, "");
@@ -231,17 +275,26 @@
         if (map.frame === undefined && map.time === undefined && map.seconds === undefined) {
             throw new Error("O CSV não tem coluna de tempo (Timecode, In, Frame ou Segundos).");
         }
+        var pairs = [];
+        if (map.frame !== undefined && map.seconds !== undefined) {
+            rows.slice(1).forEach(function (r) {
+                var f = String(r[map.frame] == null ? "" : r[map.frame]).trim();
+                var s = String(r[map.seconds] == null ? "" : r[map.seconds]).trim().replace(",", ".");
+                if (/^\d+$/.test(f) && s && isFinite(Number(s))) pairs.push({ frame: Number(f), seconds: Number(s) });
+            });
+        }
+        var conv = frameConverter(res, rateFromPairs(pairs, opts.info), opts.info);
         rows.slice(1).forEach(function (r) {
             function col(k) { return map[k] === undefined ? "" : String(r[map[k]] == null ? "" : r[map[k]]).trim(); }
             var frame = null;
-            if (col("frame") && /^-?\d+$/.test(col("frame"))) frame = Number(col("frame"));
+            if (col("frame") && /^-?\d+$/.test(col("frame"))) frame = conv(Number(col("frame")));
             else if (col("time")) frame = timeToFrame(col("time"), opts);
             else if (col("seconds")) {
                 var sec = Number(col("seconds").replace(",", "."));
                 frame = isFinite(sec) ? secondsToFrame(sec, opts) : null;
             }
             var dur = 0;
-            if (col("durFrames") && /^\d+$/.test(col("durFrames"))) dur = Number(col("durFrames"));
+            if (col("durFrames") && /^\d+$/.test(col("durFrames"))) dur = conv(Number(col("durFrames")));
             else if (col("duration")) dur = durationToFrames(col("duration"), opts);
             else if (col("out") && frame !== null) {
                 var outF = timeToFrame(col("out"), opts);
@@ -336,12 +389,13 @@
         catch (e) { throw new Error("O JSON não pôde ser lido."); }
         var list = Array.isArray(data) ? data : (data && Array.isArray(data.markers) ? data.markers : null);
         if (!list) throw new Error("O JSON não tem uma lista de marcadores.");
+        var conv = frameConverter(res, rateFromLabel(data.sequence && data.sequence.fps), opts.info);
         list.forEach(function (m) {
             if (!m || typeof m !== "object") { res.noTime++; return; }
-            var frame = typeof m.frame === "number" ? m.frame : (m.timecode ? timeToFrame(m.timecode, opts) : null);
+            var frame = typeof m.frame === "number" ? conv(m.frame) : (m.timecode ? timeToFrame(m.timecode, opts) : null);
             push(res, {
                 frame: frame,
-                durationFrames: typeof m.durationFrames === "number" ? m.durationFrames : 0,
+                durationFrames: typeof m.durationFrames === "number" ? conv(m.durationFrames) : 0,
                 name: m.name,
                 comments: m.comments,
                 colorIndex: typeof m.colorIndex === "number" ? m.colorIndex : colorIndexByName(m.color, opts.colors),
@@ -373,6 +427,12 @@
     function parse(text, opts) {
         if (!opts || !opts.info) throw new Error("Sem informações da taxa de quadros.");
         if (!String(text || "").trim()) throw new Error("Nada para importar: abra um arquivo ou cole o texto.");
+        if (hasDotClock(text, opts.info)) {
+            var withDot = {};
+            Object.keys(opts).forEach(function (k) { withDot[k] = opts[k]; });
+            withDot.dotClock = true;
+            opts = withDot;
+        }
         var format = !opts.format || opts.format === "auto" ? detectFormat(text, opts.fileName) : opts.format;
         var r = parseAs(format, text, opts);
         // Automático: se TODOS os timecodes caíram antes do início da sequência (ex.: lista em

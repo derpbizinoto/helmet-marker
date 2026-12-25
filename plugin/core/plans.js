@@ -149,6 +149,14 @@
         return plan;
     }
 
+    // ---------- edição na lista: texto de várias linhas num campo de uma linha ----------
+    // As quebras aparecem como "↵" no campo e voltam a ser quebras ao salvar.
+    function toOneLine(text) { return String(text == null ? "" : text).replace(/\r\n|\r|\n/g, " ↵ "); }
+    function fromOneLine(text, original) {
+        var eol = (/\r\n|\r|\n/.exec(String(original || "")) || [])[0];
+        return eol ? String(text).replace(/ ?↵ ?/g, function () { return eol; }) : String(text);
+    }
+
     // ---------- fase 2: numeração automática ----------
     function isInt(n) { return typeof n === "number" && isFinite(n) && Math.round(n) === n; }
 
@@ -205,7 +213,7 @@
     // ---------- fase 3: marcador em cada corte ----------
     // cuts: frames dos cortes (início e fim dos clipes; o começo do primeiro clipe conta).
     // Pula o ÚLTIMO (fim da sequência) e os frames que já têm marcador. Nome: prefixo +
-    // número com zeros, na ordem do tempo.
+    // número com zeros, na ordem do tempo, continuando do maior número já usado com o prefixo.
     function planCutMarkers(cuts, records, opts) {
         opts = opts || {};
         var digits = Number(opts.digits || 2);
@@ -217,10 +225,16 @@
         var have = {};
         (records || []).forEach(function (r) { have[r.startFrame] = true; });
         var prefix = String(opts.prefix == null ? "" : opts.prefix);
-        var items = [], skipped = 0;
+        var items = [], skipped = 0, last = 0;
+        (records || []).forEach(function (r) {
+            var name = String(r.name || "");
+            if (name.indexOf(prefix) === 0 && /^\d{1,6}$/.test(name.slice(prefix.length))) {
+                last = Math.max(last, Number(name.slice(prefix.length)));
+            }
+        });
         list.forEach(function (c) {
             if (have[c]) { skipped++; return; }
-            items.push({ frame: c, name: prefix + padNumber(items.length + 1, digits) });
+            items.push({ frame: c, name: prefix + padNumber(last + items.length + 1, digits) });
         });
         return { items: items, skipped: skipped };
     }
@@ -339,6 +353,8 @@
         planRemove: planRemove,
         replaceText: replaceText,
         planReplace: planReplace,
+        toOneLine: toOneLine,
+        fromOneLine: fromOneLine,
         padNumber: padNumber,
         numberedName: numberedName,
         planNumber: planNumber,

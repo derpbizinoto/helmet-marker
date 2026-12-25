@@ -26,6 +26,12 @@
             (f.duration && f.duration !== "all") || f.inOut));
     }
 
+    // Quantos filtros estão ligados (texto, cores, tipo, duração, In/Out).
+    function activeCount(f) {
+        return [String(f.text || "").trim(), f.colors && f.colors.length, f.type,
+            f.duration && f.duration !== "all", f.inOut].filter(Boolean).length;
+    }
+
     // f.inOut: { inFrame, outFrame } ou null. O marcador entra se começa entre o In e o Out
     // (os dois inclusive).
     function applyFilters(records, f) {
@@ -136,6 +142,7 @@
         fold: fold,
         emptyFilters: emptyFilters,
         isFiltering: isFiltering,
+        activeCount: activeCount,
         applyFilters: applyFilters,
         click: click,
         selectAll: selectAll,

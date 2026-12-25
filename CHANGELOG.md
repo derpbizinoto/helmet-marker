@@ -1,5 +1,16 @@
 # Novidades
 
+## Próxima versão (ainda sem número)
+
+- A lista de marcadores aparece logo ao abrir o painel: Filtros, Seleção e Seleções salvas viraram botões acima dela, que abrem e fecham (o painel lembra). Com o grupo fechado, o botão Filtros mostra quantos estão ligados. No painel bem estreito, a coluna Tipo some para o comentário caber.
+- Corrigido: excluir valia para a seleção do momento do "Confirmar", não para a da pergunta. Agora, se a seleção muda, a exclusão é cancelada.
+- Corrigido: duplo clique num comentário de várias linhas juntava as linhas, mesmo sem editar. As quebras aparecem como ↵ no campo e são mantidas ao salvar.
+- Corrigido: com o filtro In/Out ligado, a lista não acompanhava a mudança do In/Out no Premiere.
+- Importar: CSV e JSON do Helmet Marker vindos de outra taxa de quadros têm os tempos convertidos (com aviso); 00:00:10.020 é lido como milissegundos; a lista de revisão pode ser importada de volta; comentários mantêm as quebras de linha.
+- Apagar um modelo ou uma seleção salva pede confirmação (não tem Ctrl+Z). A prévia avisa quando "Substituir" com o texto vazio vai apagar comentários.
+- Marcador em cada corte: a numeração continua do maior número já usado, sem repetir nomes.
+- Corrigido: campo preso na lista quando o Premiere recusava a edição; modelo único que não preenchia os campos; mensagem de sucesso trocada por "Lista atualizada"; textos que ficavam na língua anterior; "Cor 5" e "23,976" no painel em inglês.
+
 ## 1.0.1
 
 - Rolagem na velocidade normal do Premiere: saíram a escolha de velocidade (Ferramentas) e a aceleração da rolagem, que só existiam para disfarçar o lag das versões antigas. Ferramentas agora mostra só o log.
