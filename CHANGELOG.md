@@ -10,6 +10,7 @@
 - Apagar um modelo ou uma seleção salva pede confirmação (não tem Ctrl+Z). A prévia avisa quando "Substituir" com o texto vazio vai apagar comentários.
 - Marcador em cada corte: a numeração continua do maior número já usado, sem repetir nomes.
 - Corrigido: campo preso na lista quando o Premiere recusava a edição; modelo único que não preenchia os campos; mensagem de sucesso trocada por "Lista atualizada"; textos que ficavam na língua anterior; "Cor 5" e "23,976" no painel em inglês.
+- Painel mais leve: a busca espera uma pausa na digitação para redesenhar a lista, e o medidor de travadas só funciona com Ferramentas aberto. Estilos e textos sem uso removidos.
 
 ## 1.0.1
 

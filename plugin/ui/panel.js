@@ -1041,6 +1041,17 @@
         render();
     }
 
+    // A busca espera uma pausa na digitação: redesenhar a lista a cada tecla pesa com muitos marcadores.
+    var searchTimer = null;
+    function onSearchInput() {
+        if (searchTimer) clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () {
+            searchTimer = null;
+            state.filters.text = fieldText("filterText");
+            filtersChanged();
+        }, 150);
+    }
+
     async function toggleInOut() {
         try {
             if (!state.inOutOn) {
@@ -1585,7 +1596,7 @@
         // fechar o cartão esconderia a pergunta (e a verificação automática espera por ela)
         if (isCollapsed(key) && state.confirm && state.confirm.bar === { edit: "confirmBar", templates: "tplConfirm" }[key]) closeConfirm(false);
         if (!isCollapsed(key)) fixSelects(document.querySelector('section[data-card="' + key + '"]'));
-        if (key === "tools") renderDiagnostics();
+        if (key === "tools") { updateLagProbe(); renderDiagnostics(); }
         if (key === "import") renderImportPreview();
         if (key === "legend") { legendSig = ""; renderLegendRows(); }
         if (key === "seqclip" && !isCollapsed("seqclip") && hasSeq() && state.sequencesFor !== state.ctx.sequenceId) loadSequences();
@@ -1594,9 +1605,15 @@
     // ---------- medidor de travadas ----------
     // Um relógio a cada 100 ms: se ele atrasa, o painel ficou travado esse tempo (o JavaScript do
     // painel e o desenho da tela usam a mesma fila). Guarda o maior atraso dos últimos 30 s.
+    // Só funciona com o cartão Ferramentas aberto, que é onde aparece.
     var lagProbe = { last: Date.now(), max: 0, maxAt: 0 };
-    function startLagProbe() {
-        setInterval(function () {
+    var lagTimer = null;
+    function updateLagProbe() {
+        var wanted = !isCollapsed("tools");
+        if (wanted === !!lagTimer) return;
+        if (!wanted) { clearInterval(lagTimer); lagTimer = null; return; }
+        lagProbe = { last: Date.now(), max: 0, maxAt: 0 };
+        lagTimer = setInterval(function () {
             var t = Date.now();
             var late = Math.max(0, t - lagProbe.last - 100);
             lagProbe.last = t;
@@ -1626,7 +1643,7 @@
 
     function init() {
         setupCards();
-        startLagProbe();
+        updateLagProbe();
         fitContent();
         window.addEventListener("resize", fitContent);
         setTimeout(fitContent, 300);
@@ -1659,7 +1676,7 @@
         on("list", "dblclick", onListDoubleClick);
 
         // filtros
-        on("filterText", "input", function () { state.filters.text = fieldText("filterText"); filtersChanged(); });
+        on("filterText", "input", onSearchInput);
         on("filterType", "change", function () { var v = selValue("filterType"); state.filters.type = v === "any" ? "" : v; filtersChanged(); });
         on("filterDuration", "change", function () { state.filters.duration = selValue("filterDuration"); filtersChanged(); });
         on("colorChips", "click", onColorChip);

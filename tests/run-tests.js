@@ -799,7 +799,8 @@ test("nenhuma tradução sobrando", () => {
     const EN = loadI18n("en").HMI18n.EN;
     const all = SOURCES.map(read).join("\n") + read("index.html");
     const unused = Object.keys(EN).filter((k) => {
-        if (all.indexOf(k) >= 0) return false;
+        // texto inteiro (entre aspas ou tags): "barra" dentro de "barra de status" não conta
+        if (all.indexOf(JSON.stringify(k)) >= 0 || all.indexOf(">" + k + "<") >= 0) return false;
         const prefix = k.split("{")[0];                       // "Cor {0}" vem de "Cor " + índice
         return !(prefix.length > 3 && all.indexOf("\"" + prefix) >= 0);
     });

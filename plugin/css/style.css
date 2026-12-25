@@ -7,14 +7,12 @@
 @font-face { font-family: "Roboto"; src: url("../fonts/Roboto-Medium.ttf"); font-weight: 500; }
 @font-face { font-family: "Roboto"; src: url("../fonts/Roboto-SemiBold.ttf"); font-weight: 600; }
 @font-face { font-family: "Roboto"; src: url("../fonts/Roboto-Bold.ttf"); font-weight: 700; }
-@font-face { font-family: "Geo"; src: url("../fonts/Geo-Regular.ttf"); font-weight: 400; }
 
 :root {
     --bg-primary: #100B18;
     --bg-surface: #191222;
     --bg-elevated: #221831;
     --color-border: #34204D;
-    --color-hover-line: #4C3270;
     /* linhas e contornos: #765496 (hover #9C74C2), escritos direto nas regras: o Premiere 26.5.2
        não aplicou var(--line) nas bordas (desenhou a cor antiga) */
     --color-primary: #8950D9;
@@ -27,14 +25,10 @@
     --color-warning: #F2C36B;
     --color-danger: #FF6F91;
 
-    --window-bg: linear-gradient(180deg, #160F22 0%, #0C0812 100%);
-    --panel-fill: linear-gradient(180deg, #1E1529 0%, #150F1D 100%);
-    --card-fill: linear-gradient(160deg, #1F162B 0%, #17101F 100%);
     --button-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.06) 50%, rgba(255, 255, 255, 0) 51%, rgba(0, 0, 0, 0.10) 100%);
     --nav-selected: linear-gradient(90deg, #5B3592 0%, #3E2760 55%, #34204D 100%);
 
     --font-ui: "Roboto", "Segoe UI", "Arial";
-    --font-brand: "Geo", "Roboto", "Segoe UI";
     --font-mono: "Cascadia Mono", "Consolas";
 
     --radius-sm: 6px;
@@ -56,7 +50,7 @@ body {
     margin: 0;
     overflow: hidden;
     padding: 0;
-    /* cor sólida no meio do degradê --window-bg: o UXP redesenha degradês grandes a cada
+    /* cor sólida no lugar do degradê das outras extensões: o UXP redesenha degradês grandes a cada
        passo da rolagem, o que pesa (fase 3, lag) */
     background-color: #120C1A;
     color: var(--text-primary);
@@ -74,19 +68,11 @@ body {
     align-items: center;
     justify-content: space-between;
     padding: var(--space-2) var(--space-3);
-    background-color: #19121F;   /* meio do degradê --panel-fill (lag) */
+    background-color: #19121F;   /* cor sólida, pelo mesmo motivo */
     border-bottom: 1px solid #765496;
 }
 .brand { display: flex; align-items: center; }
 .brand-logo { width: 34px; height: 28px; margin-right: var(--space-2); }
-h1 {
-    margin: 0;
-    font-family: var(--font-brand);
-    font-weight: 400;
-    font-size: 21px;
-    color: var(--text-primary);
-    letter-spacing: 0.2px;
-}
 .sub-info { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
 .lang { display: flex; flex-direction: column; align-items: flex-end; }
 .lang-label { font-size: 10px; color: var(--text-secondary); margin-bottom: 2px; }
@@ -102,7 +88,7 @@ h1 {
 .app-header, .status { flex-shrink: 0; }
 
 .card {
-    background-color: #1B1325;   /* meio do degradê --card-fill, pelo mesmo motivo */
+    background-color: #1B1325;   /* idem */
     border: 1px solid #765496;
     border-radius: var(--radius-lg);
     padding: 12px var(--space-4) var(--space-4);   /* em cima igual ao fechado: o título não pula ao abrir */
@@ -170,9 +156,6 @@ h1 {
 .btn.w { width: 84px; padding: 0; }
 .chip.field-b { width: 100px; padding: 0; box-sizing: border-box; }
 
-.action-row { display: flex; align-items: center; flex-wrap: wrap; margin-top: var(--space-2); }
-.action-row > * { margin-right: var(--space-2); }
-.action-row .hint { margin-top: 0; }
 .field-label { font-size: 12px; color: var(--text-secondary); }
 
 /* ---------- lista de marcadores ---------- */

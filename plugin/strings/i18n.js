@@ -226,7 +226,6 @@ var HMI18n = (function () {
         "Só clipes de áudio": "Audio clips only",
         "Não há clipes nas trilhas escolhidas.": "There are no clips on the chosen tracks.",
 
-        "recebido": "received",
         "Última atualização da lista: {0} ms": "Last list update: {0} ms",
 
         // --- cores e tipos ----------------------------------------------------------------
@@ -279,7 +278,6 @@ var HMI18n = (function () {
         "O Premiere não informou a posição do playhead.": "Premiere did not report the playhead position.",
         "Helmet Marker: levar ao playhead": "Helmet Marker: move to playhead",
         "Marcadores levados ao playhead: {0}. Um Ctrl+Z desfaz.": "Markers moved to the playhead: {0}. One Ctrl+Z undoes it.",
-        "barra": "scrollbar",
         "Sequências e clipes": "Sequences and clips",
         "Copiar para outra sequência": "Copy to another sequence",
         "Selecionados (ou todos da lista), no mesmo tempo contado do início.": "Selected (or all in the list), at the same time from the start.",
